@@ -62,21 +62,22 @@ jobs:
           Copy-Item $nsisInstaller.FullName -Destination "release-assets/$($nsisInstaller.Name)" -Force
           Copy-Item $portableExe.FullName -Destination "release-assets/WizPulse_${ver}_x64-portable.exe" -Force
 
-          $notes = @"
-## 脉盘空间（WizPulse）$tag
+          $notes = @(
+            "## 脉盘空间（WizPulse）$tag",
+            '',
+            '一款基于 **Rust + Tauri v2** 打造的 Windows 极速磁盘空间与运行内存（RAM）可视化剖析工具，采用现代**空间火焰图（Icicle / Flame Chart）**与 Bento 卡片式交互设计，快速定位占用磁盘和内存的大户。',
+            '',
+            '### 主要功能',
+            '- **双引擎极速磁盘扫描**：管理员权限下支持直读 **NTFS `$MFT` 主文件表**；普通权限或子目录自动切换为 Win32 多线程并行目录扫描。',
+            '- **RAM 进程与虚拟内存深度剖析**：实时监控各应用与进程的工作集、私有内存及增量变化，支持查看单进程加载的 DLL/EXE 模块与虚拟内存段。',
+            '- **空间火焰图与智能大户诊断**：支持逐层下钻、扩展名高亮过滤，并自动识别回收站、Rust `target/`、`node_modules`、包缓存、虚拟机镜像与聊天软件缓存。',
+            '- **实用操作与双主题**：支持亮色 / 暗色主题一键切换、资源管理器定位、安全移入回收站、结束进程及导出 CSV 报告。',
+            '',
+            '### 发布包说明',
+            "- **$($nsisInstaller.Name)**：Windows 标准安装程序（currentUser 模式，无需全局提权即可安装）",
+            "- **WizPulse_${ver}_x64-portable.exe**：绿色单文件便携版（无需安装，双击即用）"
+          ) -join "`n"
 
-一款基于 **Rust + Tauri v2** 打造的 Windows 极速磁盘空间与运行内存（RAM）可视化剖析工具，采用现代**空间火焰图（Icicle / Flame Chart）**与 Bento 卡片式交互设计，快速定位占用磁盘和内存的大户。
-
-### 主要功能
-- **双引擎极速磁盘扫描**：管理员权限下支持直读 **NTFS `$MFT` 主文件表**；普通权限或子目录自动切换为 Win32 多线程并行目录扫描。
-- **RAM 进程与虚拟内存深度剖析**：实时监控各应用与进程的工作集、私有内存及增量变化，支持查看单进程加载的 DLL/EXE 模块与虚拟内存段。
-- **空间火焰图与智能大户诊断**：支持逐层下钻、扩展名高亮过滤，并自动识别回收站、Rust `target/`、`node_modules`、包缓存、虚拟机镜像与聊天软件缓存。
-- **实用操作与双主题**：支持亮色 / 暗色主题一键切换、资源管理器定位、安全移入回收站、结束进程及导出 CSV 报告。
-
-### 发布包说明
-- **$($nsisInstaller.Name)**：Windows 标准安装程序（`currentUser` 模式，无需全局提权即可安装）
-- **WizPulse_${ver}_x64-portable.exe**：绿色单文件便携版（无需安装，双击即用）
-"@
           [System.IO.File]::WriteAllText((Join-Path $PWD "release-notes.md"), $notes, [System.Text.UTF8Encoding]::new($false))
           Get-ChildItem release-assets | Select-Object Name, Length
 
