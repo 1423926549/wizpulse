@@ -25,7 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -36,13 +35,17 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Install frontend dependencies
-        run: npm ci
+        shell: pwsh
+        run: |
+          Remove-Item -Path package-lock.json -Force -ErrorAction SilentlyContinue
+          npm install --registry=https://registry.npmjs.org --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri Windows NSIS release
-        run: npx tauri build --bundles nsis
+        run: npm run tauri -- build --bundles nsis
 
       - name: Stage release assets and Chinese notes
         shell: pwsh
