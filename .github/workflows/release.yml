@@ -1,0 +1,104 @@
+name: Release Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Tauri Windows NSIS release
+        run: npx tauri build --bundles nsis
+
+      - name: Stage release assets and Chinese notes
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { $env:GITHUB_REF_NAME }
+          $ver = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+
+          $nsisInstaller = Get-ChildItem "src-tauri/target/release/bundle/nsis/WizPulse_*_x64-setup.exe" | Select-Object -First 1
+          $portableExe = Get-Item "src-tauri/target/release/wiz-scanner.exe"
+
+          if (-not $nsisInstaller) { throw "NSIS installer not found in src-tauri/target/release/bundle/nsis" }
+          if (-not $portableExe) { throw "Portable exe not found at src-tauri/target/release/wiz-scanner.exe" }
+
+          Copy-Item $nsisInstaller.FullName -Destination "release-assets/$($nsisInstaller.Name)" -Force
+          Copy-Item $portableExe.FullName -Destination "release-assets/WizPulse_${ver}_x64-portable.exe" -Force
+
+          $notes = @"
+## 脉盘空间（WizPulse）$tag
+
+一款基于 **Rust + Tauri v2** 打造的 Windows 极速磁盘空间与运行内存（RAM）可视化剖析工具，采用现代**空间火焰图（Icicle / Flame Chart）**与 Bento 卡片式交互设计，快速定位占用磁盘和内存的大户。
+
+### 主要功能
+- **双引擎极速磁盘扫描**：管理员权限下支持直读 **NTFS `$MFT` 主文件表**；普通权限或子目录自动切换为 Win32 多线程并行目录扫描。
+- **RAM 进程与虚拟内存深度剖析**：实时监控各应用与进程的工作集、私有内存及增量变化，支持查看单进程加载的 DLL/EXE 模块与虚拟内存段。
+- **空间火焰图与智能大户诊断**：支持逐层下钻、扩展名高亮过滤，并自动识别回收站、Rust `target/`、`node_modules`、包缓存、虚拟机镜像与聊天软件缓存。
+- **实用操作与双主题**：支持亮色 / 暗色主题一键切换、资源管理器定位、安全移入回收站、结束进程及导出 CSV 报告。
+
+### 发布包说明
+- **$($nsisInstaller.Name)**：Windows 标准安装程序（`currentUser` 模式，无需全局提权即可安装）
+- **WizPulse_${ver}_x64-portable.exe**：绿色单文件便携版（无需安装，双击即用）
+"@
+          [System.IO.File]::WriteAllText((Join-Path $PWD "release-notes.md"), $notes, [System.Text.UTF8Encoding]::new($false))
+          Get-ChildItem release-assets | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } else { $env:GITHUB_REF_NAME }
+          $exists = $true
+          try {
+            gh release view $tag *> $null
+            if ($LASTEXITCODE -ne 0) { $exists = $false }
+          } catch {
+            $exists = $false
+          }
+
+          if (-not $exists) {
+            gh release create $tag release-assets/* --title "脉盘空间" --notes-file release-notes.md
+          } else {
+            gh release edit $tag --title "脉盘空间" --notes-file release-notes.md
+            gh release upload $tag release-assets/* --clobber
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Failed to publish GitHub release $tag" }
